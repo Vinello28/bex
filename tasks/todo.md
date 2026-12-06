@@ -296,3 +296,16 @@ Spec: `docs/superpowers/specs/2026-11-28-github-pages-site-design.md` · Plan: `
   - Reviews: per-task reviews (T2, T3, T4 approved; T5 one fix round) + final whole-branch review (opus) → one fix wave (Edge download warning, Intel-Mac notice, `w`-descriptor `srcset`, copy-button a11y, footnote/accessible-name fixes, font provenance) + scoped re-review.
 - **Deploy (manual, one-time)**: repo Settings → Pages → Source: **GitHub Actions**, then merge/push to `main` (or run the workflow via `workflow_dispatch`).
 - **App issues found while capturing (not fixed, outside scope)**: diagnostics parser misattributes errors inside `\input{x}` without `.tex` (the app's own templates use that form); one typo yields 4 issues (duplicate + 2 generic engine lines); with the AI pane open at 1440px the editor/PDF toolbars overflow and the AI pane can be dragged below its min width; the light editor theme colours LaTeX commands blue.
+
+---
+
+## Step 13: Linux `.deb`/`.rpm` Startup Fix & GitHub Pages Light/Dark Switcher (`/swarm`)
+- [x] **Diagnose `v0.3.9` `.deb` on Ubuntu 26.04.1 LTS**: identified two independent fatal bugs — missing version-pinned `libicuuc.so.70` (exit 127) and ELF `.dynsym` export of 95 `hb_*` symbols + `error` from Tectonic causing `SIGSEGV` (exit 139) in Pango/GTK3 `hb_face_reference_table`
+- [x] **Isolate ELF dynamic symbols (`src-tauri/linux-exports.map`, `src-tauri/build.rs`)**: pass `-Wl,--version-script=linux-exports.map` on Linux builds so only `_IO_stdin_used` is exported (`local: *;`)
+- [x] **Bundle ICU runtime & patch `DT_RUNPATH` (`scripts/bundle-linux-libs.py`, `src-tauri/tauri.linux.conf.json`)**: stage `libicuuc.so.*` + `libicudata.so.*` into `/usr/lib/bex-latex-studio`, set `DT_RUNPATH` (`$ORIGIN/../lib/bex-latex-studio` on binary, `$ORIGIN` on bundled `.so`), self-verify `RUNPATH`/no-`RPATH`/zero `hb_*`+`error`, and package in both `.deb` and `.rpm`
+- [x] **CI verification (`.github/workflows/release.yml`)**: added `Verify Linux deb and rpm bundles` step checking `.deb` and `.rpm` ICU payload, `RUNPATH`, `ldd` resolution, and `.dynsym` cleanliness
+- [x] **GitHub Pages Light/Dark theme switcher (`site/index.html`, `site/assets/css/style.css`, `site/assets/js/theme.js`, `tests/site/theme.test.mjs`)**: added Paper LaTeX Light/Dark toggle with zero-FOUC inline script, `localStorage` persistence, `<picture>` screenshot switching, `<meta name="theme-color">` sync, and no-JS `prefers-color-scheme` fallback
+
+### Step 13 Verification Summary
+- **Linux `.deb`/`.rpm` (`linux-fix`)**: built `.deb` and `.rpm` locally on Ubuntu 26.04.1 LTS; verified flat `/usr/lib/bex-latex-studio/libicu{uc,data}.so.78` placement, `DT_RUNPATH` (zero `DT_RPATH`), zero `hb_*` or `error` exports in `.dynsym`, idempotent `bundle-linux-libs.py` re-run, `cargo test` (`22 passed, 0 failed`), and live launch (`timeout 5` stayed running cleanly with exit `124`).
+- **GitHub Pages (`site-theme`)**: `node --test "tests/site/*.test.mjs"` (`21 passed, 0 failed`), zero-blue palette audit clean, and headless Chrome CDP under `/bex/` verified initial dark OS match, toggling to Light (`rgb(255, 255, 255)` + all 4 `*-light.webp` figures), reload persistence, toggling back to Dark, and zero horizontal overflow at `320px`/`375px`/`1280px`.
