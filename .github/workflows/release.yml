@@ -227,3 +227,178 @@ jobs:
           fi
 
           codesign -vvv --deep --strict "$APP_PATH"
+
+      - name: Verify Linux deb and rpm bundles
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          DEBS=(src-tauri/target/release/bundle/deb/*.deb)
+          RPMS=(src-tauri/target/release/bundle/rpm/*.rpm)
+
+          if [ "${#DEBS[@]}" -eq 0 ]; then
+            echo "::error::Expected .deb bundle not found in src-tauri/target/release/bundle/deb/"
+            exit 1
+          fi
+          if [ "${#RPMS[@]}" -eq 0 ]; then
+            echo "::error::Expected .rpm bundle not found in src-tauri/target/release/bundle/rpm/"
+            exit 1
+          fi
+
+          DEB_PATH="${DEBS[0]}"
+          RPM_PATH="${RPMS[0]}"
+
+          echo "Inspecting $DEB_PATH"
+          DEB_CONTENTS="$(dpkg-deb -c "$DEB_PATH")"
+          echo "$DEB_CONTENTS" | grep -E ' (\./)?usr/lib/bex-latex-studio/libicuuc\.so\.' || {
+            echo "::error::Missing /usr/lib/bex-latex-studio/libicuuc.so.* in $DEB_PATH"
+            exit 1
+          }
+          echo "$DEB_CONTENTS" | grep -E ' (\./)?usr/lib/bex-latex-studio/libicudata\.so\.' || {
+            echo "::error::Missing /usr/lib/bex-latex-studio/libicudata.so.* in $DEB_PATH"
+            exit 1
+          }
+
+          EXTRACT_DIR="$(mktemp -d)"
+          trap 'rm -rf "$EXTRACT_DIR"' EXIT
+          dpkg-deb -x "$DEB_PATH" "$EXTRACT_DIR"
+
+          BIN_PATH="$EXTRACT_DIR/usr/bin/bex-latex-studio"
+          LIB_DIR="$EXTRACT_DIR/usr/lib/bex-latex-studio"
+          if [ ! -f "$BIN_PATH" ]; then
+            echo "::error::Extracted binary missing at $BIN_PATH"
+            exit 1
+          fi
+
+          READELF_OUT="$(LC_ALL=C readelf -d "$BIN_PATH")"
+          if echo "$READELF_OUT" | grep -q '(RPATH)'; then
+            echo "::error::Binary unexpectedly has legacy DT_RPATH instead of DT_RUNPATH"
+            exit 1
+          fi
+          echo "$READELF_OUT" | grep -F '(RUNPATH)' | grep -F '[$ORIGIN/../lib/bex-latex-studio]' || {
+            echo "::error::Binary missing expected RUNPATH [\$ORIGIN/../lib/bex-latex-studio]"
+            exit 1
+          }
+
+          LDD_OUT="$(LC_ALL=C ldd "$BIN_PATH")"
+          echo "$LDD_OUT" | grep -E 'icu|not found' || true
+          if echo "$LDD_OUT" | grep -q 'not found'; then
+            echo "::error::Extracted binary has unresolved shared library dependencies"
+            exit 1
+          fi
+
+          ICUUC_BUNDLED=( "$LIB_DIR"/libicuuc.so.* )
+          if [ "${#ICUUC_BUNDLED[@]}" -eq 0 ]; then
+            echo "::error::Missing bundled libicuuc.so.* in $LIB_DIR"
+            exit 1
+          fi
+          LDD_ICUUC_OUT="$(LC_ALL=C ldd "${ICUUC_BUNDLED[0]}")"
+          if echo "$LDD_ICUUC_OUT" | grep -q 'not found'; then
+            echo "::error::Bundled libicuuc has unresolved shared library dependencies"
+            exit 1
+          fi
+
+          python3 - "$LDD_OUT" "$LDD_ICUUC_OUT" "$LIB_DIR" <<'PYEOF'
+          import re
+          import sys
+          from pathlib import Path
+
+          ldd_bin, ldd_icuuc, expected_dir = sys.argv[1], sys.argv[2], Path(sys.argv[3]).resolve()
+
+          def parse_icu(ldd_text: str) -> dict[str, Path]:
+              resolved = {}
+              for line in ldd_text.splitlines():
+                  m = re.match(r"^\s*(\S+)\s+=>\s+(\S+)\s+\(0x[0-9a-fA-F]+\)\s*$", line)
+                  if m and m.group(1).startswith("libicu"):
+                      resolved[m.group(1)] = Path(m.group(2)).resolve()
+              return resolved
+
+          bin_icu = parse_icu(ldd_bin)
+          icuuc_matches = [(k, v) for k, v in bin_icu.items() if k.startswith("libicuuc.so.")]
+          if not icuuc_matches:
+              raise SystemExit("Missing libicuuc.so.* in binary ldd output")
+          for name, path in icuuc_matches:
+              if path.parent != expected_dir:
+                  raise SystemExit(f"{name} resolved to {path} instead of inside {expected_dir}")
+              print(f"Verified binary ldd: {name} -> {path}")
+
+          lib_icu = parse_icu(ldd_icuuc)
+          icudata_matches = [(k, v) for k, v in lib_icu.items() if k.startswith("libicudata.so.")]
+          if not icudata_matches:
+              raise SystemExit("Missing libicudata.so.* in bundled libicuuc ldd output")
+          for name, path in icudata_matches:
+              if path.parent != expected_dir:
+                  raise SystemExit(f"{name} resolved to {path} instead of inside {expected_dir}")
+              print(f"Verified libicuuc ldd: {name} -> {path}")
+          PYEOF
+
+          if nm -D --defined-only "$BIN_PATH" | grep -E ' (hb_|error(@|$))'; then
+            echo "::error::Binary still exports forbidden hb_* or error dynamic symbols!"
+            exit 1
+          fi
+
+          echo "Inspecting $RPM_PATH"
+          if command -v rpm >/dev/null 2>&1; then
+            RPM_CONTENTS="$(rpm -qlp "$RPM_PATH")"
+          else
+            RPM_CONTENTS="$(python3 - "$RPM_PATH" <<'PYEOF'
+          import gzip
+          import lzma
+          import struct
+          import subprocess
+          import sys
+
+          data = open(sys.argv[1], "rb").read()
+          if data[:4] != b"\xed\xab\xee\xdb":
+              raise SystemExit("Not a valid RPM file")
+
+          def skip_header(buf: bytes, offset: int, align8: bool) -> int:
+              magic, nindex, hsize = struct.unpack(">8sII", buf[offset : offset + 16])
+              if magic[:4] != b"\x8e\xad\xe8\x01":
+                  raise SystemExit(f"Invalid RPM header magic at {offset}: {magic!r}")
+              end = offset + 16 + nindex * 16 + hsize
+              if align8 and (end % 8):
+                  end += 8 - (end % 8)
+              return end
+
+          pos = skip_header(data, 96, align8=True)
+          pos = skip_header(data, pos, align8=False)
+          payload = data[pos:]
+
+          if payload.startswith(b"\x1f\x8b"):
+              cpio = gzip.decompress(payload)
+          elif payload.startswith(b"\xfd7zXZ\x00"):
+              cpio = lzma.decompress(payload)
+          elif payload.startswith(b"\x28\xb5\x2f\xfd"):
+              cpio = subprocess.run(["zstd", "-dc"], input=payload, check=True, capture_output=True).stdout
+          else:
+              raise SystemExit(f"Unsupported RPM payload compression magic: {payload[:6]!r}")
+
+          idx = 0
+          while idx + 110 <= len(cpio):
+              hdr = cpio[idx : idx + 110]
+              if hdr[:6] not in (b"070701", b"070702"):
+                  raise SystemExit(f"Unexpected CPIO magic at {idx}: {hdr[:6]!r}")
+              namesize = int(hdr[94:102], 16)
+              filesize = int(hdr[54:62], 16)
+              name_start = idx + 110
+              name = cpio[name_start : name_start + namesize - 1].decode("utf-8", errors="replace")
+              if name == "TRAILER!!!":
+                  break
+              print(name if name.startswith("/") else "/" + name.lstrip("./"))
+              data_start = (name_start + namesize + 3) & ~3
+              idx = (data_start + filesize + 3) & ~3
+          PYEOF
+          )"
+          fi
+
+          echo "$RPM_CONTENTS" | grep -F '/usr/lib/bex-latex-studio/libicuuc.so.' || {
+            echo "::error::Missing /usr/lib/bex-latex-studio/libicuuc.so.* in $RPM_PATH"
+            exit 1
+          }
+          echo "$RPM_CONTENTS" | grep -F '/usr/lib/bex-latex-studio/libicudata.so.' || {
+            echo "::error::Missing /usr/lib/bex-latex-studio/libicudata.so.* in $RPM_PATH"
+            exit 1
+          }

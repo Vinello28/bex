@@ -1,0 +1,19 @@
+{
+  "build": {
+    "beforeBundleCommand": "python3 scripts/bundle-linux-libs.py"
+  },
+  "bundle": {
+    "linux": {
+      "deb": {
+        "files": {
+          "/usr/lib/bex-latex-studio": "target/linux-libs"
+        }
+      },
+      "rpm": {
+        "files": {
+          "/usr/lib/bex-latex-studio": "target/linux-libs"
+        }
+      }
+    }
+  }
+}
