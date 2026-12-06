@@ -6,8 +6,8 @@
 <title>Bex LaTeX Studio — a LaTeX editor with the TeX engine built in</title>
 <meta name="description" content="Bex LaTeX Studio is a free desktop LaTeX editor for macOS, Windows and Linux. The TeX engine is built in, so there is no TeX distribution to install, and the PDF updates beside your source every time you save.">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" data-theme-color="light">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" data-theme-color="dark">
 <link rel="icon" href="assets/img/bex-bottle.svg" type="image/svg+xml">
 <link rel="canonical" href="https://vinello28.github.io/bex/">
 
@@ -27,11 +27,25 @@
 <meta name="twitter:image:alt" content="Bex LaTeX Studio with a paper open: the LaTeX source in the editor and the compiled PDF side by side.">
 
 <link rel="preload" href="assets/fonts/lm-roman-regular.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+try {
+  var t = localStorage.getItem("bex-site-theme");
+  if (t === "light" || t === "dark") document.documentElement.dataset.theme = t;
+} catch (e) {}
+</script>
 <link rel="stylesheet" href="assets/css/style.css">
 <script type="module" src="assets/js/download.js"></script>
+<script type="module" src="assets/js/theme.js"></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
+
+<div class="theme-bar" hidden>
+  <div class="theme-switch" role="group" aria-label="Color theme">
+    <button type="button" data-theme-set="light" aria-pressed="false">Light</button>
+    <button type="button" data-theme-set="dark" aria-pressed="false">Dark</button>
+  </div>
+</div>
 
 <header class="titleblock">
   <img class="mascot" src="assets/img/bex-bottle.svg" width="56" height="56" alt="">
@@ -179,7 +193,7 @@
 
   <figure id="fig-editor">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/img/editor-dark.webp 1440w, assets/img/editor-dark@2x.webp 2880w" sizes="(min-width: 1172px) 1140px, calc(100vw - 32px)">
+      <source data-theme-source="dark" media="(prefers-color-scheme: dark)" srcset="assets/img/editor-dark.webp 1440w, assets/img/editor-dark@2x.webp 2880w" sizes="(min-width: 1172px) 1140px, calc(100vw - 32px)">
       <img src="assets/img/editor-light.webp" srcset="assets/img/editor-light.webp 1440w, assets/img/editor-light@2x.webp 2880w" sizes="(min-width: 1172px) 1140px, calc(100vw - 32px)" width="1440" height="900" alt="Bex LaTeX Studio with a three-page paper open: the project files on the left, main.tex with the title, authors and abstract in the editor, and the compiled PDF on the right showing the title, the abstract, Section 1 and the start of Section 2 with equation (1).">
     </picture>
     <figcaption><span class="fig-label">Figure 1:</span> A multi-file paper in the editor, with the compiled PDF beside the source.</figcaption>
@@ -191,7 +205,7 @@
 
   <figure id="fig-errors">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/img/errors-dark.webp 1440w, assets/img/errors-dark@2x.webp 2880w" sizes="(min-width: 1172px) 1140px, calc(100vw - 32px)">
+      <source data-theme-source="dark" media="(prefers-color-scheme: dark)" srcset="assets/img/errors-dark.webp 1440w, assets/img/errors-dark@2x.webp 2880w" sizes="(min-width: 1172px) 1140px, calc(100vw - 32px)">
       <img src="assets/img/errors-light.webp" srcset="assets/img/errors-light.webp 1440w, assets/img/errors-light@2x.webp 2880w" sizes="(min-width: 1172px) 1140px, calc(100vw - 32px)" width="1440" height="900" loading="lazy" alt="A compile error in Bex LaTeX Studio: the Issues panel lists an undefined control sequence at line 43 of sections/experiments.tex, the misspelled command is underlined in the editor, and the preview still shows the last good PDF with the Experiments section and its table.">
     </picture>
     <figcaption><span class="fig-label">Figure 2:</span> The Issues panel lists an undefined control sequence in <code>sections/experiments.tex</code>; the last good PDF stays on screen.</figcaption>
@@ -201,7 +215,7 @@
 
   <figure id="fig-assistant">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/img/assistant-dark.webp 1440w, assets/img/assistant-dark@2x.webp 2880w" sizes="(min-width: 1172px) 1140px, calc(100vw - 32px)">
+      <source data-theme-source="dark" media="(prefers-color-scheme: dark)" srcset="assets/img/assistant-dark.webp 1440w, assets/img/assistant-dark@2x.webp 2880w" sizes="(min-width: 1172px) 1140px, calc(100vw - 32px)">
       <img src="assets/img/assistant-light.webp" srcset="assets/img/assistant-light.webp 1440w, assets/img/assistant-light@2x.webp 2880w" sizes="(min-width: 1172px) 1140px, calc(100vw - 32px)" width="1440" height="900" loading="lazy" alt="The AI assistant sidebar in Bex LaTeX Studio, connected to a local model through LM Studio. Asked to add a short limitations paragraph to the conclusion, it inserts the text into sections/conclusion.tex, shown in an expanded tool-call block, and answers in one sentence; the document has recompiled and the new paragraph appears in the editor and on page 3 of the PDF.">
     </picture>
     <figcaption><span class="fig-label">Figure 3:</span> The assistant, running a local model through LM Studio, adds a limitations paragraph to the conclusion and the document recompiles.</figcaption>
@@ -211,7 +225,7 @@
 
   <figure id="fig-home">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="assets/img/home-dark.webp 1440w, assets/img/home-dark@2x.webp 2880w" sizes="(min-width: 1172px) 1140px, calc(100vw - 32px)">
+      <source data-theme-source="dark" media="(prefers-color-scheme: dark)" srcset="assets/img/home-dark.webp 1440w, assets/img/home-dark@2x.webp 2880w" sizes="(min-width: 1172px) 1140px, calc(100vw - 32px)">
       <img src="assets/img/home-light.webp" srcset="assets/img/home-light.webp 1440w, assets/img/home-light@2x.webp 2880w" sizes="(min-width: 1172px) 1140px, calc(100vw - 32px)" width="1440" height="900" loading="lazy" alt="The Bex LaTeX Studio Home screen: a search field and the New Project, Open Directory and Sample Project actions at the top, three recent projects in the Papers folder, and six recent files below them.">
     </picture>
     <figcaption><span class="fig-label">Figure 4:</span> The Home screen, with recent projects and files.</figcaption>
